@@ -43,12 +43,12 @@ const appIcons = [Code2, Globe, MessageSquare, Sheet, Palette]
 
 export default function DashboardPage() {
   const [search, setSearch] = useState('')
-  const [period, setPeriod] = useState('This week')
+  const [period, setPeriod] = useState('Last 7 days')
   const [menuOpen, setMenuOpen] = useState(false)
   const [notice, setNotice] = useState('')
   const [status, setStatus] = useState('All')
   const range = rangeDays(7)
-  if (period === 'Last week') {
+  if (period === 'Previous 7 days') {
     range.to = new Date(Date.parse(range.from) - 86400000)
       .toISOString()
       .slice(0, 10)
@@ -241,8 +241,8 @@ export default function DashboardPage() {
                       value={period}
                       onChange={(event) => setPeriod(event.target.value)}
                     >
-                      <option>This week</option>
-                      <option>Last week</option>
+                      <option>Last 7 days</option>
+                      <option>Previous 7 days</option>
                     </select>
                     <ChevronDown size={13} />
                   </label>
@@ -313,7 +313,11 @@ export default function DashboardPage() {
               <div
                 className="donut-chart"
                 role="img"
-                aria-label="No application usage data loaded"
+                aria-label={
+                  usage?.total_application_seconds > 0
+                    ? 'Application usage by category for today'
+                    : 'No application usage data loaded'
+                }
               >
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>

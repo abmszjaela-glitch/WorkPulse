@@ -8,16 +8,14 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "node --test tests/unit/*.test.js",
-    "test:e2e": "playwright test",
     "format": "prettier --write src tests playwright.config.js",
-    "format:check": "prettier --check src tests playwright.config.js"
+    "format:check": "prettier --check src tests playwright.config.js",
+    "test": "node --test tests/unit/*.test.js",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",
-    "autoprefixer": "^10.6.2",
     "lucide-react": "^1.72.0",
-    "postcss": "^8.5.32",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.5",

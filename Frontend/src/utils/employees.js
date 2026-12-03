@@ -1,4 +1,4 @@
-export const employeeRoleCodes = { Admin: 'A', Manager: 'M', Employee: 'E' }
+import { employeeRoleCodes } from '../config/roles.js'
 export function employeeFromApi(row) {
   return {
     id: row.id,

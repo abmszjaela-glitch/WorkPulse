@@ -10,7 +10,7 @@ export const text = (max, min = 0) => (value) => {
   if ([...normalized].length < min || [...normalized].length > max) invalid();
   return normalized;
 };
-export const uuid = (value) => { if (typeof value !== 'string' || !isUUID(value)) invalid(); return value; };
+export const uuid = (value) => { if (typeof value !== 'string' || !isUUID(value)) invalid(); return value.toLowerCase(); };
 export const nullableUuid = (value) => value === null ? null : uuid(value);
 export const boolean = (value) => { if (typeof value !== 'boolean') invalid(); return value; };
 export const choice = (...values) => (value) => { if (!values.includes(value)) invalid(); return value; };
@@ -20,8 +20,10 @@ export const integer = (min, max) => (value) => {
 };
 export const email = (value) => { const normalized = text(254, 3)(value).toLowerCase(); if (!isEmail(normalized)) invalid(); return normalized; };
 export const ids = (value) => {
-  if (!Array.isArray(value) || !value.length || value.length > 100 || new Set(value).size !== value.length) invalid();
-  return value.map(uuid);
+  if (!Array.isArray(value) || !value.length || value.length > 100) invalid();
+  const normalized = value.map(uuid);
+  if (new Set(normalized).size !== normalized.length) invalid();
+  return normalized;
 };
 export const timezone = (value) => {
   const zone = text(100, 1)(value);

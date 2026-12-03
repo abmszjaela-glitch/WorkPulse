@@ -53,6 +53,8 @@ except ValueError:
 # Bounded network waits run on the control worker, never Tk or input listeners.
 AUTH_CONNECT_TIMEOUT: int = _positive_seconds("AUTH_CONNECT_TIMEOUT", 3)
 AUTH_READ_TIMEOUT: int = _positive_seconds("AUTH_READ_TIMEOUT", 10)
+AUTH_REFRESH_LEAD_SECONDS: int = _positive_seconds("AUTH_REFRESH_LEAD_SECONDS", 30)
+AUTH_REFRESH_RETRY_SECONDS: int = _positive_seconds("AUTH_REFRESH_RETRY_SECONDS", 15)
 SYNC_INTERVAL: int = _positive_seconds("SYNC_INTERVAL", 30)
 SYNC_BATCH_SIZE: int = _positive_integer("SYNC_BATCH_SIZE", 100)
 # Leave headroom below the backend's existing 1 MB JSON request limit.

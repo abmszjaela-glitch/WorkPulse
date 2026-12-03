@@ -46,11 +46,13 @@ EVENTS = {
     "desktop_started": "Desktop window opened with tracking paused.",
     "auth_signed_in": "Employee session verified; sign-in does not authorize tracking.",
     "auth_signed_out": "Employee signed out locally; server revocation attempted.",
+    "auth_session_refreshed": "Employee session renewed through the authorized backend.",
+    "auth_refresh_failed": "Employee session renewal is waiting for backend connectivity.",
     "auth_failed": "Employee authentication could not be completed.",
     "auth_storage_error": "Secure employee credential storage is unavailable.",
     "auth_password_changed": "Employee password changed; sign-in required again.",
 }
-_THROTTLED = frozenset({"tracking_error", "ui_error", "sync_succeeded", "sync_offline", "sync_failed", "sync_auth_expired", "startup_error", "desktop_callback_error", "desktop_thread_error"})
+_THROTTLED = frozenset({"tracking_error", "ui_error", "sync_succeeded", "sync_offline", "sync_failed", "sync_auth_expired", "startup_error", "desktop_callback_error", "desktop_thread_error", "auth_refresh_failed"})
 _lock = Lock()
 _warned = False
 _configured = False

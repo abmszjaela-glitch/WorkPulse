@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {validateCore,text} from '../middleware/core-validation.js';
+import {validateCore,text,ids} from '../middleware/core-validation.js';
 import {monitoringSettings,schedule} from '../validators/settings.js';
 import {reportFilters,validateDateRange} from '../validators/report-filters.js';
 import {employeeCreate,deviceRegistration} from '../validators/management.js';
@@ -27,4 +27,17 @@ test('working-hours validation supports overnight shifts and rejects malformed s
   const days=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
   const rows=days.map(day=>({day,enabled:true,start:'22:00',end:'06:00'}));assert.equal(schedule(rows).length,7);
   assert.throws(()=>schedule(rows.slice(1)),{status:400});assert.throws(()=>schedule(rows.map(row=>({...row,end:'99:00'}))),{status:400});
+});
+
+test('disabled days can omit shift times while enabled days still require valid times',()=>{
+ const rows=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].map(day=>({day,enabled:false,start:'',end:''}));
+ rows[0]={...rows[0],enabled:true,start:'09:00',end:'17:30'};
+ assert.equal(schedule(rows)[1].start,'');
+ assert.throws(()=>schedule(rows.map(row=>({...row,enabled:true}))),{status:400});
+});
+
+test('bulk IDs reject case variants of the same UUID before database writes',()=>{
+ const id='abcdef12-1234-4123-8123-abcdef123456';
+ assert.throws(()=>ids([id,id.toUpperCase()]),{status:400});
+ assert.deepEqual(ids([id.toUpperCase()]),[id]);
 });

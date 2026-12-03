@@ -33,10 +33,13 @@ Operational logs contain fixed event messages rather than activity payloads.
 
 LOCAL DATA AND UNINSTALL
 The current-user offline queue component encrypts aggregate payloads using
-Windows DPAPI and applies restricted ACLs. Verified access tokens are stored in
-Windows Credential Manager. Passwords and refresh tokens are not saved. Cached
-access tokens are reverified before use; expiry pauses tracking. Sign-out stops
-listeners, removes the employee access token and attempts backend logout. The
+Windows DPAPI and applies restricted ACLs. Verified access and rotated refresh tokens are stored only in
+Windows Credential Manager. Passwords are never saved. Access tokens renew through
+the authorized backend before expiry. Cached credentials are reverified on launch.
+If renewal is unavailable after access expires, tracking pauses until verification
+succeeds; recovery never secretly restarts tracking. Server revocation and maximum
+session-lifetime rules still apply. Sign-out stops listeners, removes employee
+access/refresh credentials and attempts backend logout. The
 employee/server-scoped device secret remains in Credential Manager for the next
 authorized sign-in; an administrator can disable or remove the device. Network
 failures may prevent remote revocation; the UI reports that limitation.

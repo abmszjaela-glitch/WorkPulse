@@ -359,6 +359,10 @@ class WorkPulseTray:
             else:
                 self._requested = False
                 self._manual_stop.set()  # Failure must never trigger automatic restart.
+                # Release a finished run so the employee can explicitly restart.
+                # _pause still refuses to clear trackers whose shutdown failed.
+                self._pause()
+                self.state.set_tracking("Tracking STOPPED: explicit restart required")
 
     def _work(self):
         while not self._closing.is_set():
@@ -370,7 +374,7 @@ class WorkPulseTray:
                 self._handle(command)
                 if self.authentication.expire():
                     self._handle("pause")
-                    self.icon.notify("Your employee session expired. Tracking paused; sign in again.", "WorkPulse")
+                    self.icon.notify(self.authentication.snapshot()["message"], "WorkPulse")
                 remote_policy = self.sender.working_policy()
                 if remote_policy is not None:
                     self.policy = remote_policy

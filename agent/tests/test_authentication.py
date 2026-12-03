@@ -129,6 +129,39 @@ class AuthSessionTests(unittest.TestCase):
         self.client.logout.assert_not_called()
         self.assertFalse(self.auth.expire())
 
+    def test_refresh_rotation_preserves_verified_identity_without_logout_or_tracking_restart(self):
+        self.client.login.return_value = VerifiedSession(TOKEN, 1900, USER["id"], USER["email"], "E", False, "refresh-one")
+        self.sign_in()
+        self.now = 1870
+        self.client.refresh.return_value = VerifiedSession("renewed-access", 2770, USER["id"], USER["email"], "E", False, "refresh-two")
+        self.assertFalse(self.auth.expire())
+        self.assertEqual(self.auth.tracking_identity(), USER["id"])
+        self.store.save.assert_called_with("renewed-access", 2770, "refresh-two")
+        self.client.logout.assert_not_called()
+        self.assertNotIn("refresh-two", repr(self.auth.snapshot()))
+
+    def test_offline_expiry_retains_refresh_credential_and_recovers_without_signin(self):
+        self.client.login.return_value = VerifiedSession(TOKEN, 1900, USER["id"], USER["email"], "E", False, "refresh-one")
+        self.sign_in()
+        self.client.refresh.side_effect = AuthenticationError("network")
+        self.now = 1900
+        self.assertTrue(self.auth.expire())
+        self.assertFalse(self.auth.snapshot()["signed_in"])
+        self.assertEqual(self.auth.snapshot()["state"], "checking_session")
+        self.now = 1915
+        self.client.refresh.side_effect = None
+        self.client.refresh.return_value = VerifiedSession("renewed", 2815, USER["id"], USER["email"], "E", False, "refresh-two")
+        self.assertFalse(self.auth.expire())
+        self.assertTrue(self.auth.snapshot()["signed_in"])
+
+    def test_revoked_refresh_cannot_keep_employee_authenticated(self):
+        self.client.login.return_value = VerifiedSession(TOKEN, 1900, USER["id"], USER["email"], "E", False, "refresh-one")
+        self.sign_in()
+        self.now = 1870
+        self.client.refresh.side_effect = AuthenticationError("invalid_credentials")
+        self.assertTrue(self.auth.expire())
+        self.assertFalse(self.auth.snapshot()["signed_in"])
+
     def test_restore_reverifies_cached_token_and_does_not_trust_cache_as_identity(self):
         self.store.load.return_value = StoredAccessToken(TOKEN, 1900)
         self.auth.perform(self.auth.begin("restore"))
@@ -142,6 +175,41 @@ class AuthSessionTests(unittest.TestCase):
         self.assertFalse(self.auth.snapshot()["signed_in"])
         self.assertEqual(self.store.clear.call_count, 2)
         self.assertIn("could not be confirmed", self.auth.snapshot()["message"])
+
+    def test_offline_restore_retries_without_trusting_cached_identity(self):
+        self.store.load.return_value = StoredAccessToken(TOKEN, 900, "refresh-one")
+        self.client.refresh.side_effect = AuthenticationError("network")
+        self.auth.perform(self.auth.begin("restore"))
+        self.assertEqual(self.auth.snapshot()["state"], "checking_session")
+        self.assertIsNone(self.auth.tracking_identity())
+        self.now = 1015
+        self.client.refresh.side_effect = None
+        self.client.refresh.return_value = self.verified
+        self.assertFalse(self.auth.expire())
+        self.assertTrue(self.auth.snapshot()["signed_in"])
+
+    def test_late_refresh_cannot_undo_logout_or_save_new_credentials(self):
+        self.client.login.return_value = VerifiedSession(TOKEN, 1900, USER["id"], USER["email"], "E", False, "refresh-one")
+        self.sign_in()
+        self.now = 1870
+        entered, release = Event(), Event()
+        renewed = VerifiedSession("renewed", 2770, USER["id"], USER["email"], "E", False, "refresh-two")
+        def delayed(_):
+            entered.set()
+            release.wait(3)
+            return renewed
+        self.client.refresh.side_effect = delayed
+        worker = Thread(target=self.auth.expire)
+        worker.start()
+        try:
+            self.assertTrue(entered.wait(2))
+            self.auth.cancel()
+        finally:
+            release.set()
+            worker.join(3)
+        self.assertFalse(self.auth.snapshot()["signed_in"])
+        self.assertEqual(self.store.save.call_count, 1)
+        self.client.logout.assert_called_with("renewed")
 
     def test_late_login_after_cancel_cannot_restore_session_or_write_token(self):
         entered, release = Event(), Event()

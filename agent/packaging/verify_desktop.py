@@ -45,6 +45,7 @@ def main():
                 report[name] = evidence
     report["status"] = "FAIL" if "FAIL" in checks.values() else "PASS"
     destination = agent / "reports" / ("desktop-windowed-results.json" if options.exe else "desktop-source-results.json")
+    destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
     return int(report["status"] == "FAIL")

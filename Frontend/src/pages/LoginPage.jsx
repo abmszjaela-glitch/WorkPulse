@@ -38,11 +38,9 @@ export default function LoginPage() {
             role="status"
             className="w-full max-w-[420px] rounded-xl border border-line bg-white p-4 text-sm text-primary-dark"
           >
-            {logoutReason === 'idle'
-              ? 'You were signed out after 5 minutes of inactivity. Please sign in again.'
-              : logoutReason === 'storage'
-                ? 'Browser session storage is unavailable. Please sign in again.'
-                : 'Your session could not be restored or has expired. Please sign in again.'}
+            {logoutReason === 'storage'
+              ? 'Browser session storage is unavailable. Please sign in again.'
+              : 'Please sign in again to verify your account.'}
           </p>
         )}
         <LoginForm onSubmit={signIn} />

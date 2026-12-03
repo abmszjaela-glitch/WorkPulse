@@ -8,15 +8,17 @@ class RemoteWorkingHours:
         if not isinstance(value, dict) or value.get("configured") is False:
             raise ValueError("Working-hours policy is unavailable.")
         zone = value.get("timezone")
+        if not isinstance(zone, str) or not zone.strip():
+            raise ValueError("An explicit working-hours timezone is required.")
         schedule = value.get("schedule")
         if schedule is None:
             # Existing environment-based API policy uses ISO weekdays.
             schedule = [{"enabled": day + 1 in value["days"], "start": value["start"], "end": value["end"]} for day in range(7)]
-        if len(schedule) != 7 or value.get("configured") is False:
+        if not isinstance(schedule, list) or len(schedule) != 7:
             raise ValueError("Ask your administrator to configure working hours.")
         self._shifts = []
         for day, row in enumerate(schedule):
-            if type(row.get("enabled")) is not bool:
+            if not isinstance(row, dict) or type(row.get("enabled")) is not bool:
                 raise ValueError("Invalid working-hours policy.")
             if row["enabled"]:
                 self._shifts.append(WorkingHoursPolicy(zone=zone, start=time.fromisoformat(row["start"]),

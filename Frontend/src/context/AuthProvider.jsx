@@ -8,8 +8,6 @@ import {
 } from '../services/auth.js'
 import {
   ADMIN_SESSION_KEY,
-  ADMIN_IDLE_MS,
-  isIdle,
   readSession,
   writeSession,
 } from '../utils/admin-session.js'
@@ -18,7 +16,7 @@ function clearStoredSession() {
   try {
     window.sessionStorage.removeItem(ADMIN_SESSION_KEY)
   } catch {
-    /* Keep local logout working if browser storage is blocked. */
+    /* Local logout remains available. */
   }
 }
 export default function AuthProvider({ children }) {
@@ -40,22 +38,13 @@ export default function AuthProvider({ children }) {
     void Promise.resolve().then(async () => {
       if (!active) return
       try {
-        const cached = readSession(window.sessionStorage, Date.now())
+        const cached = readSession(window.sessionStorage)
         if (!cached.session) {
-          if (active)
-            endSession(cached.reason, cached.expiredSession?.accessToken)
+          if (active) endSession(cached.reason)
           return
         }
-        const verified = await restoreAdminSession(cached.session)
+        const session = await restoreAdminSession(cached.session)
         if (!active || generation.current !== expected) return
-        if (isIdle(cached.session.lastActivityAt, Date.now())) {
-          endSession('idle', verified.accessToken)
-          return
-        }
-        const session = {
-          ...verified,
-          lastActivityAt: cached.session.lastActivityAt,
-        }
         writeSession(window.sessionStorage, session)
         setState({ session, initializing: false, logoutReason: '' })
       } catch {
@@ -70,128 +59,67 @@ export default function AuthProvider({ children }) {
     const session = state.session
     if (!session) return
     let active = true,
-      ended = false,
       refreshing = false,
-      idleTimer,
-      refreshTimer
+      timer
     const expected = generation.current
-    let lastActivityAt = session.lastActivityAt,
-      lastWrittenAt = 0
-    const finish = (reason) => {
-      if (!active || ended || generation.current !== expected) return
-      ended = true
-      endSession(reason, session.accessToken)
-    }
-    function persist() {
-      if (!active || ended || generation.current !== expected) return false
-      try {
-        writeSession(window.sessionStorage, { ...session, lastActivityAt })
-        lastWrittenAt = Date.now()
-        return true
-      } catch {
-        finish('storage')
-        return false
-      }
-    }
+    const current = () => active && generation.current === expected
     async function refresh() {
-      if (!active || ended || refreshing || generation.current !== expected)
-        return
-      if (isIdle(lastActivityAt, Date.now())) {
-        finish('idle')
+      if (!current() || refreshing) return
+      clearTimeout(timer)
+      if (!navigator.onLine) {
+        timer = setTimeout(refresh, 15000)
         return
       }
       refreshing = true
       try {
         const renewed = await refreshAdminSession(session)
-        if (!active || ended || generation.current !== expected) return
-        if (isIdle(lastActivityAt, Date.now())) {
-          finish('idle')
+        if (!current()) {
+          void logoutAdmin(renewed.accessToken).catch(() => {})
           return
         }
-        const next = { ...renewed, lastActivityAt }
-        writeSession(window.sessionStorage, next)
+        try {
+          writeSession(window.sessionStorage, renewed)
+        } catch {
+          void logoutAdmin(renewed.accessToken).catch(() => {})
+          endSession('storage')
+          return
+        }
         generation.current += 1
-        setState({ session: next, initializing: false, logoutReason: '' })
-      } catch {
-        finish('expired')
+        setState({ session: renewed, initializing: false, logoutReason: '' })
+      } catch (error) {
+        if (!current()) return
+        if (!error.status || error.status === 429 || error.status >= 500)
+          timer = setTimeout(refresh, 15000)
+        else endSession('expired', session.accessToken)
+      } finally {
+        refreshing = false
       }
     }
     function check() {
-      if (!active || ended || generation.current !== expected) return false
-      if (isIdle(lastActivityAt, Date.now())) {
-        finish('idle')
-        return false
-      }
-      clearTimeout(idleTimer)
-      idleTimer = setTimeout(
-        check,
-        Math.max(1, lastActivityAt + ADMIN_IDLE_MS - Date.now()),
-      )
-      if (session.expiresAt <= Date.now()) void refresh()
-      return true
+      if (current() && session.expiresAt <= Date.now() + 30000) void refresh()
     }
-    function activity(event) {
-      if (
-        !event.isTrusted ||
-        !active ||
-        ended ||
-        generation.current !== expected
-      )
-        return
-      const now = Date.now()
-      // Late browser timers must expire before a new input can reset the clock.
-      if (isIdle(lastActivityAt, now)) {
-        finish('idle')
-        return
-      }
-      lastActivityAt = now
-      if (now - lastWrittenAt >= 1000) persist()
-    }
-    function visibility() {
-      if (check() && document.hidden) persist()
-    }
-    function pageHide() {
-      if (check()) persist()
-    }
-    check()
-    refreshTimer = setTimeout(
-      () => void refresh(),
+    timer = setTimeout(
+      refresh,
       Math.max(1000, session.expiresAt - Date.now() - 30000),
     )
-    const events = [
-      'pointerdown',
-      'pointermove',
-      'keydown',
-      'wheel',
-      'touchstart',
-      'touchmove',
-    ]
-    for (const event of events)
-      document.addEventListener(event, activity, { passive: true })
-    document.addEventListener('visibilitychange', visibility)
     window.addEventListener('focus', check)
-    window.addEventListener('pagehide', pageHide)
+    window.addEventListener('online', check)
+    document.addEventListener('visibilitychange', check)
     return () => {
       active = false
-      clearTimeout(idleTimer)
-      clearTimeout(refreshTimer)
-      for (const event of events) document.removeEventListener(event, activity)
-      document.removeEventListener('visibilitychange', visibility)
+      clearTimeout(timer)
       window.removeEventListener('focus', check)
-      window.removeEventListener('pagehide', pageHide)
+      window.removeEventListener('online', check)
+      document.removeEventListener('visibilitychange', check)
     }
   }, [state.session, endSession])
   async function login(credentials) {
     const expected = ++generation.current
-    const authenticated = await loginAdmin(
-      credentials.email,
-      credentials.password,
-    )
+    const session = await loginAdmin(credentials.email, credentials.password)
     if (generation.current !== expected) {
-      void logoutAdmin(authenticated.accessToken).catch(() => {})
+      void logoutAdmin(session.accessToken).catch(() => {})
       throw new Error('Sign in was cancelled. Please try again.')
     }
-    const session = { ...authenticated, lastActivityAt: Date.now() }
     try {
       writeSession(window.sessionStorage, session)
     } catch {

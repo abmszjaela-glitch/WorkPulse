@@ -3,6 +3,13 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {readJwtSecret,readServerKey} from '../config/credentials.js';
+import {loadSystemConfig} from '../config/system.js';
+
+test('invalid system URLs produce safe configuration diagnostics without supplied values',()=>{
+ for(const env of [{CORS_ORIGIN:'private-invalid-value'},{AGENT_INSTALLER_URL:'private-invalid-value'}]){
+  assert.throws(()=>loadSystemConfig(env),error=>error.name==='ConfigurationError'&&!error.message.includes('private-invalid-value'));
+ }
+});
 
 // Synthetic values here are isolated unit fixtures, never deployment credentials.
 test('JWT configuration accepts the existing alias and canonical name',()=>{

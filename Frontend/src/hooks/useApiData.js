@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import useAuth from './useAuth.js'
 import { apiRequest } from '../services/api.js'
+import { dataRefreshMs } from '../config/api.js'
 
 // Requests are cancelled on filter/token changes. Polling does not extend login idle time.
 export default function useApiData(
   paths,
-  { refreshMs = 15000, enabled = true } = {},
+  { refreshMs = dataRefreshMs, enabled = true } = {},
 ) {
   const { session } = useAuth()
   const token = session?.accessToken

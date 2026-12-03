@@ -16,8 +16,9 @@ does not hide itself in an overflow-only tray. The tray can reopen the window.
 START AND RESUME VALIDATION
 Sign in with a valid employee account before starting. Signed-out, expired and
 temporary-password accounts cannot start tracking from the window or tray.
-Tracking also checks authentication while collecting, so logout/expiry stops
-further input counts. Privacy acceptance and working-hours checks still apply.
+Tracking checks authentication while collecting. Normal token renewal keeps the
+authorized session running. Logout, revocation or unverified access stops further
+input counts. Privacy acceptance and working-hours checks still apply.
 Pause/resume keeps this employee's mouse, click, anonymous key and application
 duration totals, plus active/idle durations. Paused time is excluded. Emergency
 Stop keeps totals but requires an explicit authorized restart. Sign-out clears
@@ -40,10 +41,13 @@ The main summary shows account status, local activity totals and tracking contro
 Sync and last-upload diagnostics are available through Details. After device
 activation, authorized aggregated intervals are encrypted locally and sent to
 the backend. Only server-acknowledged record IDs are removed from the queue.
-Access tokens are saved only in Windows Credential Manager. Passwords are not
-saved or logged. Cached access tokens are reverified on launch. Expiry pauses
-tracking and requires sign-in again. Sign out pauses listeners, removes the
-local token and attempts server session revocation. If offline, remote logout
+Access and refresh tokens are saved only in Windows Credential Manager. Passwords
+are not saved or logged. Tokens renew automatically through the backend and are
+reverified on launch. Sign in once after updating an older access-only cache.
+If an offline connection outlasts access validity, tracking pauses until renewal;
+resume explicitly after recovery. Revocation and backend session limits still
+require sign-in. Sign out pauses listeners, removes the local employee credentials
+and attempts server session revocation. If offline, remote logout
 cannot be confirmed and the UI says so.
 
 New accounts require a temporary-password change: enter the current temporary

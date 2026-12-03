@@ -23,7 +23,7 @@ import {
 import Sidebar from '../components/layout/Sidebar.jsx'
 import EmployeeDialog from '../components/employees/EmployeeDialog.jsx'
 import DeviceActivationDialog from '../components/employees/DeviceActivationDialog.jsx'
-import { employeeRoles } from '../data/employees.js'
+import { employeeRoles } from '../config/roles.js'
 import useAuth from '../hooks/useAuth.js'
 import useEmployeeDirectory from '../hooks/useEmployeeDirectory.js'
 import {

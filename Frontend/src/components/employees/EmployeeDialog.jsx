@@ -11,7 +11,7 @@ import {
   UserRoundX,
   X,
 } from 'lucide-react'
-import { employeeRoles } from '../../data/employees.js'
+import { employeeRoles } from '../../config/roles.js'
 
 function generatePassword() {
   const groups = [

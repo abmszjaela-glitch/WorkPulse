@@ -201,7 +201,8 @@ function WorkingHours({ value, token, onSaved }) {
                 Start{' '}
                 <input
                   type="time"
-                  required
+                  required={row.enabled}
+                  disabled={!row.enabled}
                   className={fieldClass}
                   value={row.start}
                   onChange={(e) => change(index, 'start', e.target.value)}
@@ -211,7 +212,8 @@ function WorkingHours({ value, token, onSaved }) {
                 End{' '}
                 <input
                   type="time"
-                  required
+                  required={row.enabled}
+                  disabled={!row.enabled}
                   className={fieldClass}
                   value={row.end}
                   onChange={(e) => change(index, 'end', e.target.value)}

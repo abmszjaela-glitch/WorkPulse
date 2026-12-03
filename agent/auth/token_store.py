@@ -3,7 +3,8 @@
 Only an authentication adapter using the real backend contract may call save()
 after verifying the token/session and obtaining its authoritative expiry. Loading
 a token from this cache must not itself grant access or start activity tracking.
-No passwords, refresh tokens, identity profiles or plaintext files are stored.
+Access/refresh secrets are stored only in Windows Credential Manager. Passwords,
+identity profiles and plaintext credential files are never stored.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ class StoredAccessToken:
 
     token: str = field(repr=False)
     expires_at: float
+    refresh_token: str | None = field(default=None, repr=False)
 
     @property
     def is_expired(self) -> bool:
@@ -68,13 +70,17 @@ class WindowsTokenStore:
                 or expires_at <= 0):
             raise ValueError("Access token expiry must be a finite Unix timestamp.")
 
-    def save(self, token: str, expires_at: float) -> None:
+    def save(self, token: str, expires_at: float, refresh_token: str | None = None) -> None:
         """Cache an already-verified token; never accept/store a password."""
         self._validate(token, expires_at)
         if expires_at <= time.time():
             raise ValueError("Expired access tokens must not be stored.")
+        values = {"version": 1, "access_token": token, "expires_at": float(expires_at)}
+        if refresh_token is not None:
+            self._validate_refresh(refresh_token)
+            values.update(version=2, refresh_token=refresh_token)
         payload = json.dumps(
-            {"version": 1, "access_token": token, "expires_at": float(expires_at)},
+            values,
             separators=(",", ":"), allow_nan=False,
         )
         # pywin32 CredWrite accepts Unicode and stores its UTF-16LE bytes.
@@ -108,18 +114,29 @@ class WindowsTokenStore:
             if isinstance(blob, bytes):
                 blob = blob.decode("utf-16-le")
             payload = json.loads(blob)
-            if (not isinstance(payload, dict) or set(payload) != {
-                    "version", "access_token", "expires_at"} or payload["version"] != 1):
+            if not isinstance(payload, dict) or payload.get("version") not in (1, 2):
+                raise ValueError
+            expected = {"version", "access_token", "expires_at"}
+            if payload["version"] == 2:
+                expected.add("refresh_token")
+                self._validate_refresh(payload.get("refresh_token"))
+            if set(payload) != expected:
                 raise ValueError
             self._validate(payload["access_token"], payload["expires_at"])
         except (KeyError, TypeError, ValueError, UnicodeError):
             self.clear()
             raise TokenStorageError("Invalid cached access token was removed.") from None
-        stored = StoredAccessToken(payload["access_token"], payload["expires_at"])
-        if stored.is_expired:
+        stored = StoredAccessToken(payload["access_token"], payload["expires_at"], payload.get("refresh_token"))
+        if stored.is_expired and stored.refresh_token is None:
             self.clear()
             return None
         return stored
+
+    @staticmethod
+    def _validate_refresh(value) -> None:
+        if (not isinstance(value, str) or not value or len(value) > 1024
+                or any(ord(character) < 33 or ord(character) > 126 for character in value)):
+            raise ValueError("Invalid refresh credential.")
 
     def clear(self) -> None:
         """Delete only this agent/server's cache entry; idempotent on logout."""

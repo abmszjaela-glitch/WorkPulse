@@ -211,15 +211,11 @@ the implemented API. Redirects are rejected to avoid forwarding credentials.
 `AUTH_CONNECT_TIMEOUT` (3 seconds) and `AUTH_READ_TIMEOUT` (10 seconds) bound network
 waits on the existing tray control worker, outside Tk and input listeners.
 
-`auth/client.py` implements the actual API contract; `auth/session.py` maintains
-thread-safe state and cancels late login results after logout/shutdown. Only a
-verified access token and expiry are saved in server-scoped Windows Credential
-Manager through `auth/token_store.py`. There is no plaintext fallback. Passwords,
-refresh tokens and employee profiles are not persisted. Cached tokens are verified
-on normal GUI launch without starting tracking. Expiration pauses tracking and
-requires sign-in again; this release does not rotate refresh tokens automatically.
-Signed-out, expired and temporary-password sessions cannot start from either the
-window or tray. The core also refuses collection without valid authorization.
+`auth/client.py` implements the actual login/refresh contract. Verified access and rotated refresh tokens are stored only in server-scoped Windows Credential Manager through `auth/token_store.py`; passwords and identity profiles are never persisted there. Cached credentials are reverified through the server on launch, and launching never starts tracking.
+
+The control worker renews access tokens before expiry through POST `/auth/refresh`. Normal access-token renewal preserves the current employee, counters, queue and tracking state. Temporary network failures retain the secure refresh credential and retry. If access expires while offline, collection pauses until authentication is verified again; recovery requires explicit Resume. Manual logout, account/device revocation, password changes and the backend's configured maximum refresh-session lifetime still apply. Existing access-only caches need one fresh sign-in after installing this update.
+
+`AUTH_REFRESH_LEAD_SECONDS` (30) and `AUTH_REFRESH_RETRY_SECONDS` (15) are centralized in `config/config.py`. The Agent does not ship a signing secret or extend expired/revoked server sessions locally.
 
 Temporary-password accounts open a change-password screen using the existing
 PUT `/auth/change-password` contract. They are not cached or authorized to start

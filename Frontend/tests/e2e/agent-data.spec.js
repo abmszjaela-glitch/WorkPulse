@@ -435,6 +435,117 @@ test('all analytics pages render actual API values and employee interval counts 
   expect(fixture.unexpected).toEqual([])
 })
 
+test('employee device registration and heartbeat refresh without navigation or manual reload', async ({
+  page,
+}) => {
+  const fixture = await setup(page)
+  let registered = false
+  await page.route('**/api/v1/employees?*', (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            ...employee,
+            agent_installed: registered,
+            last_seen: registered ? new Date().toISOString() : null,
+          },
+        ],
+        ...pagination,
+      },
+    }),
+  )
+  await page.route('**/api/v1/employees/summary', (route) =>
+    route.fulfill({
+      json: {
+        totalEmployees: 1,
+        activeAccounts: 1,
+        deactivated: 0,
+        agentNotInstalled: registered ? 0 : 1,
+      },
+    }),
+  )
+  await page.clock.install()
+  await page.goto('/employees')
+  const row = page.getByRole('row').filter({ hasText: 'fixture@example.test' })
+  const missingAgents = page.getByRole('article').filter({
+    has: page.getByRole('heading', {
+      name: 'Agent Not Installed',
+      exact: true,
+    }),
+  })
+  await expect(row.getByText('Not installed', { exact: true })).toBeVisible()
+  await expect(missingAgents.locator('strong')).toHaveText('1')
+  await expect(
+    row.getByText('No activity received', { exact: true }),
+  ).toBeVisible()
+  registered = true
+  await page.clock.fastForward(16000)
+  await expect(row.getByText('Installed', { exact: true })).toBeVisible()
+  await expect(missingAgents.locator('strong')).toHaveText('0')
+  await expect(
+    row.getByText('No activity received', { exact: true }),
+  ).toHaveCount(0)
+  expect(fixture.errors).toEqual([])
+})
+
+test('working hours save an enabled day while disabled days have blank times', async ({
+  page,
+}) => {
+  const fixture = await setup(page)
+  const schedule = [
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+  ].map((day) => ({ day, enabled: false, start: '', end: '' }))
+  await page.route('**/api/v1/settings', (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        data: {
+          workingHours: {
+            revision: 1,
+            configured: false,
+            timezone: 'Asia/Colombo',
+            schedule,
+          },
+        },
+      },
+    }),
+  )
+  await page.goto('/settings')
+  await page.getByLabel('Thursday', { exact: true }).check()
+  const thursday = page
+    .getByLabel('Thursday', { exact: true })
+    .locator('..')
+    .locator('..')
+  await thursday.getByLabel('Start', { exact: true }).fill('09:00')
+  await thursday.getByLabel('End', { exact: true }).fill('17:30')
+  await page
+    .getByRole('button', { name: 'Save working hours', exact: true })
+    .click()
+  await expect
+    .poll(
+      () =>
+        fixture.writes.find((row) => row.path === '/settings/working-hours')
+          ?.body.schedule[3].enabled,
+    )
+    .toBe(true)
+  const submitted = fixture.writes.find(
+    (row) => row.path === '/settings/working-hours',
+  ).body.schedule
+  expect(submitted[0]).toEqual({
+    day: 'Monday',
+    enabled: false,
+    start: '',
+    end: '',
+  })
+  expect(fixture.errors).toEqual([])
+})
+
 test('Admin device activation, settings, department creation and report downloads use authorized backend calls', async ({
   page,
 }) => {

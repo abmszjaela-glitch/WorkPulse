@@ -2,8 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   ADMIN_SESSION_KEY,
-  ADMIN_IDLE_MS,
-  isIdle,
   readSession,
   writeSession,
 } from '../../src/utils/admin-session.js'
@@ -32,24 +30,19 @@ test('session storage retains refresh metadata without storing passwords or trus
   assert.ok(!raw.includes('password'))
   assert.ok(!raw.includes('role'))
   const restored = readSession(store, now + 1000).session
-  assert.equal(restored.lastActivityAt, now)
+  assert.equal(restored.lastActivityAt, undefined)
   assert.equal(restored.user, undefined)
 })
-test('five-minute inactivity boundary is exact and recent activity extends it', () => {
-  assert.equal(isIdle(now, now + ADMIN_IDLE_MS - 1), false)
-  assert.equal(isIdle(now, now + ADMIN_IDLE_MS), true)
-  assert.equal(isIdle(now + 240000, now + ADMIN_IDLE_MS), false)
-  assert.equal(isIdle(now + 1, now), true)
-})
-test('reload never resets last activity and cannot restore an idle session', () => {
+test('inactive sessions can be restored without a client idle deadline', () => {
   const store = storage()
   writeSession(store, session)
-  assert.equal(readSession(store, now + 240000).session.lastActivityAt, now)
-  const expired = readSession(store, now + ADMIN_IDLE_MS)
-  assert.equal(expired.session, null)
-  assert.equal(expired.reason, 'idle')
-  assert.equal(store.getItem(ADMIN_SESSION_KEY), null)
+  assert.equal(
+    readSession(store, now + 3600000).session.refreshToken,
+    'test-refresh',
+  )
+  assert.ok(!store.getItem(ADMIN_SESSION_KEY).includes('lastActivityAt'))
 })
+
 test('recently active expired access tokens can be restored through backend refresh', () => {
   const store = storage()
   writeSession(store, { ...session, expiresAt: now - 1 })

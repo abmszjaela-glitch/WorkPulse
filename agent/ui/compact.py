@@ -418,7 +418,7 @@ class CompactDesktop(DesktopApplication):
             self._consent_owner = auth.get("user_id")
             if self._page in ("consent", "device"):
                 self.show_summary()
-        self._policy_note.set("Tracking is paused outside your working hours. " + ("Your authorized session resumes automatically." if view.get("automatic_resume") else "Start explicitly during working hours.") if not view["policy_open"] else ("Tracking is active under your authorization. You can stop at any time." if active else "Tracking is paused. Starting requires your authorization."))
+        self._policy_note.set("Outside working hours. Allowed schedule: " + self.controller.policy.describe() + ". " + ("Your authorized session resumes automatically." if view.get("automatic_resume") else "Start explicitly during working hours.") if not view["policy_open"] else ("Tracking is active under your authorization. You can stop at any time." if active else "Tracking is paused. Starting requires your authorization."))
         if auth.get("signed_in") and not sync.get("ready"):
             self._policy_note.set(sync.get("message", "Connect this device before starting tracking."))
         elif auth.get("signed_in") and sync.get("ready") and not sync.get("consent_accepted"):

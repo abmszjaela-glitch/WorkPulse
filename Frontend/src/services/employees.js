@@ -1,4 +1,5 @@
 import { apiBaseUrl } from '../config/api.js'
+import { employeeRoleCodes as roleCodes } from '../config/roles.js'
 
 export async function employeeRequest(
   token,
@@ -53,7 +54,6 @@ export async function employeeRequest(
     )
   }
 }
-const roleCodes = { Admin: 'A', Manager: 'M', Employee: 'E' }
 export function employeeQuery(filters) {
   const query = new URLSearchParams()
   for (const [key, value] of Object.entries({

@@ -1,15 +1,5 @@
 export const ADMIN_SESSION_KEY = 'workpulse.admin.session.v1'
-export const ADMIN_IDLE_MS = 5 * 60 * 1000
-
-export function isIdle(lastActivityAt, now) {
-  return (
-    !Number.isFinite(lastActivityAt) ||
-    lastActivityAt > now ||
-    now - lastActivityAt >= ADMIN_IDLE_MS
-  )
-}
-
-export function readSession(storage, now) {
+export function readSession(storage) {
   const raw = storage.getItem(ADMIN_SESSION_KEY)
   if (!raw) return { session: null, reason: '' }
   try {
@@ -25,17 +15,12 @@ export function readSession(storage, now) {
       !Number.isFinite(session.expiresAt)
     )
       throw new Error()
-    if (isIdle(session.lastActivityAt, now)) {
-      storage.removeItem(ADMIN_SESSION_KEY)
-      return { session: null, reason: 'idle', expiredSession: session }
-    }
     // User identity and role are deliberately not restored from storage.
     return {
       session: {
         accessToken: session.accessToken,
         refreshToken: session.refreshToken,
         expiresAt: session.expiresAt,
-        lastActivityAt: session.lastActivityAt,
       },
       reason: '',
     }
@@ -52,7 +37,6 @@ export function writeSession(storage, session) {
       accessToken: session.accessToken,
       refreshToken: session.refreshToken,
       expiresAt: session.expiresAt,
-      lastActivityAt: session.lastActivityAt,
     }),
   )
 }

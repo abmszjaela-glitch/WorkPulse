@@ -4,7 +4,7 @@ JWT verification belongs to GET /auth/me on the trusted server. No signing
 secret is distributed to the agent and unverified decoded claims grant nothing.
 Employee tokens are never treated as device credentials or used to upload data.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from math import isfinite
 from time import time
 from urllib.parse import urlsplit
@@ -23,7 +23,7 @@ MESSAGES = {
     "invalid_fields": "Check your password and fields. New passwords need 12–72 bytes, uppercase, lowercase, a number and a symbol, and must differ from the current password.",
     "invalid_response": "The backend returned an invalid authentication response. Check the API configuration.",
     "storage": "Windows Credential Manager is unavailable. Sign-in could not be saved securely.",
-    "expired": "Your session expired. Sign in again; tracking has been paused.",
+    "expired": "Verify your account to reconnect. Tracking is paused until authentication is confirmed.",
     "unexpected": "Sign-in could not be completed. Please try again.",
 }
 
@@ -43,6 +43,7 @@ class VerifiedSession:
     email: str = field(repr=False)
     role: str
     must_change_password: bool
+    refresh_token: str | None = field(default=None, repr=False)
 
 
 class WorkPulseAuthClient:
@@ -108,14 +109,26 @@ class WorkPulseAuthClient:
 
     def login(self, email, password):
         result = self._request("POST", "/auth/login", body={"email": email.strip(), "password": password})
+        return self._verify_session_response(result)
+
+    def refresh(self, refresh_token):
+        if not isinstance(refresh_token, str) or not refresh_token:
+            raise AuthenticationError("invalid_response")
+        result = self._request("POST", "/auth/refresh", body={"refreshToken": refresh_token})
+        return self._verify_session_response(result)
+
+    def _verify_session_response(self, result):
         if not result:
             raise AuthenticationError("invalid_response")
         token, seconds = result.get("accessToken"), result.get("expiresIn")
+        refresh = result.get("refreshToken")
         if (not isinstance(token, str) or not token or type(seconds) not in (int, float)
-                or not isfinite(seconds) or seconds <= 0 or result.get("tokenType") != "Bearer"):
+                or not isfinite(seconds) or seconds <= 0 or result.get("tokenType") != "Bearer"
+                or not isinstance(refresh, str) or not refresh or len(refresh) > 1024
+                or any(ord(character) < 33 or ord(character) > 126 for character in refresh)):
             raise AuthenticationError("invalid_response")
         try:
-            return self.verify(token, self._clock() + seconds)
+            return replace(self.verify(token, self._clock() + seconds), refresh_token=refresh)
         except Exception:
             self.logout(token)
             raise

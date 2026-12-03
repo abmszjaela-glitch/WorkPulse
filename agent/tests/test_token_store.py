@@ -55,6 +55,15 @@ class WindowsTokenStoreTests(unittest.TestCase):
         self.assertIsNone(self.store.load())
         self.assertEqual(self.records, {})
 
+    def test_refresh_credential_survives_access_expiry_only_in_windows_storage(self):
+        self.store.save("synthetic-access", 2000, "synthetic-refresh")
+        self.now = 2000
+        stored = self.store.load()
+        self.assertEqual(stored.refresh_token, "synthetic-refresh")
+        self.assertTrue(stored.is_expired)
+        self.assertNotIn("synthetic-refresh", repr(stored))
+        self.assertEqual(json.loads(self.records[self.store._target]["CredentialBlob"])["version"], 2)
+
     def test_expired_invalid_and_oversize_values_are_not_stored(self):
         for token, expiry in (("", 2000), ("line\nbreak", 2000), ("synthetic", 1000), ("synthetic", float("nan"))):
             with self.subTest(expiry=expiry), self.assertRaises(ValueError):

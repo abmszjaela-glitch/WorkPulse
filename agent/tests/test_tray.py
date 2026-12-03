@@ -156,6 +156,22 @@ class TrayTests(unittest.TestCase):
         self.tray._schedule()
         self.assertIsNone(self.tray._agent)
 
+    def test_finished_failed_run_can_be_restarted_explicitly_without_an_extra_pause(self):
+        replacement = FakeAgent()
+        self.tray._factory = MagicMock(side_effect=[self.agent, replacement])
+        self.tray._handle("start")
+        self.assertTrue(self.agent.ready.wait(1))
+        self.agent.stopped.set()
+        self.tray._runner.join(timeout=1)
+        self.tray._schedule()
+        self.assertIsNone(self.tray._agent)
+        self.assertTrue(self.tray._manual_stop.is_set())
+        self.assertIn("explicit restart", self.tray.state.snapshot()[0])
+        self.tray._schedule()
+        self.assertEqual(self.tray._factory.call_count, 1)
+        self.tray._handle("start")
+        self.assertTrue(replacement.ready.wait(1))
+
     def test_signed_out_expired_and_temporary_sessions_cannot_create_listeners(self):
         factory = MagicMock()
         self.tray._factory = factory

@@ -160,6 +160,12 @@ class DeviceStoreTests(TestCase):
 
 
 class RemoteHoursTests(TestCase):
+    def test_missing_timezone_cannot_fall_back_to_local_hours(self):
+        rows = [{"enabled": True, "start": "09:00", "end": "17:30"} for _ in range(7)]
+        for zone in (None, "", 123):
+            with self.assertRaises(ValueError):
+                RemoteWorkingHours({"timezone": zone, "schedule": rows})
+
     def test_unconfigured_policy_fails_closed_and_overnight_respects_start_day(self):
         with self.assertRaises(ValueError):
             RemoteWorkingHours({"configured": False, "schedule": None})

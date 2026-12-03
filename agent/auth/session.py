@@ -3,13 +3,14 @@
 No background thread is created here. The existing tray control worker executes
 jobs. Generations prevent a late login response from undoing logout or shutdown.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from threading import Lock
 from time import time
 
 from .client import AuthenticationError, MESSAGES, WorkPulseAuthClient
 from .token_store import TokenStorageError
 from ..utils.logger import get_logger
+from ..config import config
 
 
 @dataclass(frozen=True)
@@ -27,6 +28,8 @@ class AgentAuthentication:
         self._lock = Lock()
         self._generation = 0
         self._session = None
+        self._next_refresh_at = 0.0
+        self._pending_restore = False
         self._revocations = []
         self._state = "signed_out"
         self._message = "Sign in with your registered employee account."
@@ -74,6 +77,8 @@ class AgentAuthentication:
             if self._session:
                 self._revocations.append(self._session.token)
             self._session = None
+            self._pending_restore = False
+            self._next_refresh_at = 0.0
             self._state = "signed_out"
             self._message = "Signed out. Tracking is paused."
 
@@ -95,22 +100,82 @@ class AgentAuthentication:
         get_logger().info("auth_signed_out")
 
     def expire(self):
-        """Worker tick; return true once so the controller can pause listeners."""
+        """Renew before expiry on the control worker; never restart tracking.
+
+        Transient connectivity failures preserve the secure refresh credential.
+        An expired access token grants no collection until renewal is verified.
+        """
         with self._lock:
-            expired = self._session is not None and self._clock() >= self._session.expires_at
-        if expired:
-            # The expired bearer is already unusable. Do not wait on HTTP before
-            # telling the controller to stop listeners.
-            self.cancel()
+            current, expected = self._session, self._generation
+            if self._clock() < self._next_refresh_at:
+                return False
+            retry_restore = current is None and self._pending_restore
+        if retry_restore:
+            self.perform(AuthJob(expected, "restore"))
+            return False
+        with self._lock:
+            if current is None or expected != self._generation:
+                return False
+            expired = self._clock() >= current.expires_at
+            refresh = (current.refresh_token if not current.must_change_password
+                       and current.expires_at - self._clock() <= config.AUTH_REFRESH_LEAD_SECONDS else None)
+        if refresh is None:
+            return self._invalidate(expected, current, "Sign in again to enable automatic session renewal.") if expired else False
+        verified = None
+        try:
+            verified = self._client.refresh(refresh)
+            if verified.user_id != current.user_id or verified.must_change_password:
+                raise AuthenticationError("invalid_response")
+            with self._lock:
+                if expected == self._generation and self._session is current:
+                    self._save(verified)
+                    recovering = self._state == "checking_session"
+                    self._session = verified
+                    self._state = "signed_in"
+                    self._next_refresh_at = 0.0
+                    self._message = "Connection restored. Resume tracking explicitly." if recovering else "Signed in. Session refreshed securely."
+                    get_logger().info("auth_session_refreshed")
+                    return False
+            self._client.logout(verified.token)
+            return False
+        except AuthenticationError as error:
+            if error.code in ("network", "unavailable", "rate_limit"):
+                with self._lock:
+                    if expected != self._generation or self._session is not current:
+                        return False
+                    self._next_refresh_at = self._clock() + config.AUTH_REFRESH_RETRY_SECONDS
+                    pause = self._clock() >= current.expires_at and self._state != "checking_session"
+                    if self._clock() >= current.expires_at:
+                        self._state = "checking_session"
+                        self._message = "Reconnecting to WorkPulse. Tracking is paused until the session is renewed."
+                get_logger().warning("auth_refresh_failed")
+                return pause
+        except Exception:
+            pass
+        if verified is not None:
+            self._client.logout(verified.token)
+        return self._invalidate(expected, current, "Authentication could not be renewed. Sign in again.")
+
+    def _save(self, verified):
+        if verified.refresh_token is None:
+            self._store.save(verified.token, verified.expires_at)
+        else:
+            self._store.save(verified.token, verified.expires_at, verified.refresh_token)
+
+    def _invalidate(self, expected, current, message):
+        with self._lock:
+            if expected != self._generation or self._session is not current:
+                return False
+            self._generation += 1
+            self._session = None
+            self._pending_restore = False
+            self._state, self._message = "signed_out", message
+            self._revocations.clear()
             try:
                 self._store.clear()
             except TokenStorageError:
                 get_logger().error("auth_storage_error")
-            with self._lock:
-                self._message = MESSAGES["expired"]
-                self._revocations.clear()
-            return True
-        return False
+        return True
 
     def perform(self, job):
         verified = None
@@ -134,7 +199,10 @@ class AgentAuthentication:
                             self._state = "signed_out"
                             self._message = "Sign in with your registered employee account."
                     return
-                verified = self._client.verify(stored.token, stored.expires_at)
+                if stored.refresh_token and stored.expires_at - self._clock() <= config.AUTH_REFRESH_LEAD_SECONDS:
+                    verified = self._client.refresh(stored.refresh_token)
+                else:
+                    verified = replace(self._client.verify(stored.token, stored.expires_at), refresh_token=stored.refresh_token)
             else:
                 # Explicit sign-in must not leave an older cached identity to
                 # reappear after a failed login or a temporary-password flow.
@@ -144,8 +212,10 @@ class AgentAuthentication:
                 if job.generation == self._generation:
                     if not verified.must_change_password:
                         # Small local Win32 operation, serialized with logout.
-                        self._store.save(verified.token, verified.expires_at)
+                        self._save(verified)
                     self._session = verified
+                    self._next_refresh_at = 0.0
+                    self._pending_restore = False
                     self._state = "password_required" if verified.must_change_password else "signed_in"
                     self._message = ("Change your temporary password before using this account."
                                      if verified.must_change_password else "Signed in. Tracking remains paused until explicitly authorized.")
@@ -163,6 +233,10 @@ class AgentAuthentication:
                     code = "storage"
             with self._lock:
                 if job.generation == self._generation:
-                    self._state = "password_required" if current else "signed_out"
+                    retry_restore = job.action == "restore" and code in ("network", "unavailable", "rate_limit")
+                    self._pending_restore = retry_restore
+                    if retry_restore:
+                        self._next_refresh_at = self._clock() + config.AUTH_REFRESH_RETRY_SECONDS
+                    self._state = "checking_session" if retry_restore else ("password_required" if current else "signed_out")
                     self._message = MESSAGES[code]
             get_logger().warning("auth_failed")

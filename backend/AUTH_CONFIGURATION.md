@@ -1,5 +1,34 @@
 # Authentication startup configuration
 
+## Login returns HTTP 503
+
+Run `npm run check:auth` from the backend directory. This validates the existing
+environment configuration, resolves the configured Supabase hostname and probes
+the actual authentication tables with zero-row GET requests. It prints only
+allowlisted status/error codes; it does not read account rows, test passwords,
+create sessions or apply migrations.
+
+`SUPABASE_DNS_UNAVAILABLE` with `ENOTFOUND` means the database hostname could not
+be resolved. Compare `SUPABASE_URL` with the actual project URL in Supabase and
+check project availability and local DNS/network access. This diagnostic cannot
+determine whether a project is paused, removed or has an incorrect URL. Do not
+reset passwords, regenerate signing keys, disable authentication or recreate
+tables to work around a DNS failure. Restart the backend after correcting an
+environment value, then rerun the check. A passing storage probe does not prove
+that employee credentials or the session-creation RPC are working; verify login
+separately after connectivity is restored.
+
+The HTTP 503 remains a safe availability error while storage is unreachable.
+`SUPABASE_SERVICE_UNAVAILABLE` means the storage API returned HTTP 5xx, including
+while an upstream project is unavailable. If the project dashboard says
+`Coming up`, let it finish starting and rerun the diagnostic before attempting
+login. A service availability failure alone does not indicate bad credentials.
+The normal health endpoint confirms the HTTP server is running, not database
+connectivity. Morgan may print `POST /login` because it logs the matched router
+path; the complete authentication endpoint remains `/api/v1/auth/login`.
+
+## Required environment
+
 The startup failure was a name mismatch: the existing private `.env` supplied
 `JWT_SECRET`, while authentication read only `AUTH_JWT_SECRET`. Dotenv already
 loaded before auth initialization and correctly used `backend/.env` regardless

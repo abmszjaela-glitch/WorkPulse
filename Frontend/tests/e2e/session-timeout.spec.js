@@ -92,29 +92,19 @@ test('refresh restores a verified session and keeps the protected URL', async ({
   expect(raw).not.toContain('role')
 })
 
-test('genuine activity extends the session; five inactive minutes sign out and clear storage', async ({
-  page,
-}) => {
+test('inactivity no longer signs out the dashboard', async ({ page }) => {
   const calls = await fixtures(page)
   await page.clock.install()
   await signIn(page)
-  await page.clock.fastForward(240000)
-  await page.locator('header').getByRole('heading', {name:'Dashboard',exact:true}).click()
-  await page.clock.fastForward(240000)
+  await page.clock.fastForward(600000)
   await expect(page).toHaveURL(/\/dashboard$/)
-  await page.clock.fastForward(61000)
-  await expect(page).toHaveURL(/\/login$/)
-  await expect(
-    page.getByText(
-      'You were signed out after 5 minutes of inactivity. Please sign in again.',
-      { exact: true },
-    ),
-  ).toBeVisible()
-  expect(await page.evaluate((k) => sessionStorage.getItem(k), key)).toBeNull()
-  expect(calls.logout).toBe(1)
+  expect(calls.logout).toBe(0)
+  expect(
+    await page.evaluate((k) => sessionStorage.getItem(k), key),
+  ).not.toBeNull()
 })
 
-test('reloading an already-idle session does not reset its inactivity deadline', async ({
+test('reload ignores legacy inactivity metadata and verifies the existing session', async ({
   page,
 }) => {
   const calls = await fixtures(page)
@@ -126,10 +116,9 @@ test('reloading an already-idle session does not reset its inactivity deadline',
     sessionStorage.setItem(k, JSON.stringify(data))
   }, key)
   await page.reload()
-  await expect(page).toHaveURL(/\/login$/)
-  await expect(page.getByText(/signed out after 5 minutes/)).toBeVisible()
-  expect(calls.me).toBe(before)
-  expect(calls.refresh).toBe(0)
+  await expect(page).toHaveURL(/\/dashboard$/)
+  expect(calls.me).toBeGreaterThan(before)
+  expect(calls.logout).toBe(0)
 })
 
 test('revoked sessions fail backend verification after reload', async ({
@@ -170,5 +159,5 @@ test('access-token refresh rotates credentials without counting as user activity
   expect(saved.refreshToken).toBe('renewed-refresh')
   expect(saved.lastActivityAt).toBe(lastActivity)
   await page.clock.fastForward(270000)
-  await expect(page).toHaveURL(/\/login$/)
+  await expect(page).toHaveURL(/\/dashboard$/)
 })

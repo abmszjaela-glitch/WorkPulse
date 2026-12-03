@@ -1,10 +1,30 @@
 # Agent → API → Supabase → dashboard
 
-Implementation is connected; live database deployment remains pending approval.
-The read-only check on 2026-11-23 found the existing auth/core tables available.
-Monitoring, processing, reports, and system tables returned `PGRST205` (unavailable
-in the PostgREST schema cache). No employee rows were read or modified by this
-check, and no migration has been applied to live Supabase.
+The existing Agent, API and dashboard are connected. On 2026-12-03 the read-only
+`npm run check:agent` check verified all 16 required storage resources. A real,
+employee-started Agent interval was acknowledged and persisted together with its
+application durations. The existing role-scoped database aggregation functions
+returned that employee's activity in dashboard, activity, application and report
+results. These checks applied no migrations and created no synthetic live data.
+
+## Refresh and visibility
+
+Dashboard/activity/application pages refresh uploaded results every 15 seconds;
+reports refresh every 30 seconds. Employees also refresh device registration,
+last-seen values and account summary every 15 seconds, without a manual reload.
+Changing a filter cancels the old request and refresh timer. The dashboard has no inactivity auto-logout; its verified session uses secure
+refresh-token rotation under the backend session policy.
+
+An Agent interval is recorded every configured collection interval and uploaded
+according to the separately configured sync interval. The current inspected
+policy uses 60-second collection and five-minute synchronization; a short run
+can be finalized on Pause and acknowledged later. Heartbeats and PAUSED status
+are separate from activity intervals. Charts show acknowledged records, never
+invented data for time the Agent was not recording.
+
+An employee must be assigned to an actual department before their recorded time
+can appear under that department. No department or productivity score is
+fabricated for unassigned employees.
 
 ## Database review
 
@@ -121,8 +141,11 @@ collect no input; interval/app clocks freeze before listener cleanup.
 Missing-service errors remain visible. No fake empty success or chart data masks
 an undeployed database. The queue is bounded by configured capacity/retention;
 an enqueue failure stops the run rather than permitting unrecorded monitoring.
-Employee access-token expiry pauses collection and requires sign-in again; device
-tokens are independently renewed with the securely stored device credential.
+Employee access tokens renew automatically using rotated refresh credentials in
+Windows Credential Manager. Normal renewal preserves tracking and totals. Offline
+expiry pauses collection until verification succeeds, then requires explicit
+Resume. Revoked sessions and the configured backend refresh lifetime still apply.
+Device tokens renew independently with the securely stored device credential.
 
 ## Validation evidence
 
@@ -136,18 +159,12 @@ tokens are independently renewed with the securely stored device credential.
 - `Frontend/tests/e2e/agent-data.spec.js`: explicit HTTP fixtures for desktop/mobile
   rendering and authorized writes/downloads. These are separate from SQL tests;
   they do not claim a live employee upload.
-- Reports: `backend/reports/agent-storage-readiness.json`,
-  `agent-backend-suite.txt`, `agent-integration-tests.txt`,
-  `frontend-integration-rerun.txt`; `agent/reports/integration-tests.txt` and
-  `desktop-windowed-results.json`.
 
-The local Windows 11 GUI/no-console smoke checks pass without starting tracking.
-Live employee upload, live SQL deployment and clean Windows 10 execution remain
-NOT TESTED until the corresponding authorized environment is available.
-
-Final local results: backend 157/157; Agent 225/225; frontend 17/17 unit tests;
-22 desktop/mobile regressions plus 2 additional unavailable-service/export checks.
-Lint/build and the isolated Windows 11 installer/desktop-shortcut/uninstall
-verification pass. `npm test` now runs the PostgreSQL integration files sequentially
-to reduce Windows file-lock/resource contention. The consolidated machine-readable
-report is `backend/reports/agent-integration-results.json`.
+Run backend `npm test`, frontend `npm test`, `npm run lint`, `npm run build`,
+and the Playwright browser suite for reproducible verification. The browser
+heartbeat-refresh regression uses isolated HTTP fixtures and does not claim a
+live browser login. Agent unit tests use mock listeners/network/vaults; the live
+upload described above was observed separately after the employee explicitly
+started their installed Agent. Clean Windows 10 execution remains NOT TESTED.
+Generated test reports are ignored by Git; retain release verification metadata
+for the specific installer being distributed.

@@ -5,6 +5,7 @@ import {
   listDepartmentOptions,
 } from '../services/employees.js'
 import { employeeFromApi } from '../utils/employees.js'
+import { dataRefreshMs } from '../config/api.js'
 
 export default function useEmployeeDirectory(
   token,
@@ -38,7 +39,8 @@ export default function useEmployeeDirectory(
   useEffect(() => {
     let active = true
     const controller = new AbortController()
-    const timer = setTimeout(() => {
+    let timer
+    const load = () => {
       listEmployees(
         token,
         { search, departmentId, role, status, page, pageSize },
@@ -65,7 +67,11 @@ export default function useEmployeeDirectory(
           if (active && error.name !== 'AbortError')
             setDirectory({ key, rows: [], total: 0, error: error.message })
         })
-    }, 200)
+        .finally(() => {
+          if (active) timer = setTimeout(load, dataRefreshMs)
+        })
+    }
+    timer = setTimeout(load, 200)
     return () => {
       active = false
       clearTimeout(timer)
@@ -85,26 +91,35 @@ export default function useEmployeeDirectory(
   ])
   useEffect(() => {
     let active = true
+    let timer, departmentOptions
     const controller = new AbortController()
-    Promise.all([
-      employeeSummary(token, controller.signal),
-      listDepartmentOptions(token, controller.signal),
-    ])
-      .then(([summary, departments]) => {
-        if (active)
-          setMetadata({ key: metaKey, summary, departments, error: '' })
-      })
-      .catch((error) => {
-        if (active && error.name !== 'AbortError')
-          setMetadata({
-            key: metaKey,
-            summary: null,
-            departments: [],
-            error: error.message,
-          })
-      })
+    const load = () =>
+      Promise.all([
+        employeeSummary(token, controller.signal),
+        // Selector options are reloaded after edits, not for every heartbeat.
+        departmentOptions || listDepartmentOptions(token, controller.signal),
+      ])
+        .then(([summary, departments]) => {
+          departmentOptions = departments
+          if (active)
+            setMetadata({ key: metaKey, summary, departments, error: '' })
+        })
+        .catch((error) => {
+          if (active && error.name !== 'AbortError')
+            setMetadata({
+              key: metaKey,
+              summary: null,
+              departments: [],
+              error: error.message,
+            })
+        })
+        .finally(() => {
+          if (active) timer = setTimeout(load, dataRefreshMs)
+        })
+    void load()
     return () => {
       active = false
+      clearTimeout(timer)
       controller.abort()
     }
   }, [token, revision, metaKey])

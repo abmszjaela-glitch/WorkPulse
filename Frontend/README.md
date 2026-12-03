@@ -16,7 +16,7 @@ Vite proxies /api/v1 to http://127.0.0.1:5000. Production must proxy that path o
 
 ## Authentication and data
 
-Opening / redirects to /login. The dashboard, employees, activity-details, application-usage, departments, reports, settings and profile routes require a backend-verified Admin session. Session restoration verifies the backend user before allowing access. Five minutes without trusted user input clears the session and requests logout.
+Opening / redirects to /login. The dashboard, employees, activity-details, application-usage, departments, reports, settings and profile routes require a backend-verified Admin session. Session restoration verifies the backend user before allowing access. There is no inactivity auto-logout. Access tokens renew through the existing rotating refresh-token API; manual sign-out, revocation and the backend session lifetime remain enforced. Tokens stay in tab-scoped sessionStorage, and cached roles never authorize access.
 
 Employee management, profile changes, settings, analytics and exports use authenticated APIs. Writes await server acknowledgement and preserve edits on errors. Personal information uses wp_employee_profiles through the profile endpoint; read-only identity fields are not submitted as profile changes. Profile browser-storage drafts are no longer loaded. Unknown metrics remain unavailable; no productivity score formula is assumed.
 
